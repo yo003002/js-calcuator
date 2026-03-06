@@ -2,8 +2,6 @@ const buttons = document.querySelectorAll('.inner-list');
 const result = document.getElementById('result');
 
 let justCalculated = false;
-let lastOperator = "";
-let lastNumber = "";
 
 buttons.forEach(button => {
     button.addEventListener('click', () => {
@@ -26,8 +24,6 @@ buttons.forEach(button => {
 
         } else if (value === ".") {
 
-            const operators = ["+", "-", "×", "÷", "%"];
-
             let parts = result.value.split(/[\+\-\×\÷\%]/);
             let currentNumber = parts[parts.length - 1];
 
@@ -37,38 +33,29 @@ buttons.forEach(button => {
 
         } else if (operators.includes(value)) {
 
-            if (operators.includes(lastChar)) {
-                return;
-            }
-            justCalculated = false;
+            if (result.value === "0") return;
 
+            if (operators.includes(lastChar)) {
+                result.value = result.value.slice(0, -1);
+            }
+
+            justCalculated = false;
             result.value += value;
+
         } else if (value === "=") {
 
-            if (justCalculated && lastOperator && lastNumber) {
-                result.value = eval(result.value + lastOperator + lastNumber);
-                return;
-            }
-
-            let expression = result.value;
-
-            const match = expression.match(/([\+\-\×\÷])(\d+(\.\d+)?)$/);
-
-            if (match) {
-                lastOperator = match[1]
-                    .replace("×", "*")
-                    .replace("÷", "/");
-                lastNumber = match[2];
-            }
-
-            expression = expression
-                .replace(/×/g, "*")
-                .replace(/÷/g, "/");
-
-            expression = expression.replace(/(\d+(\.\d+)?)%/g, "($1*0.01)");
-
             try {
-                result.value = eval(expression);
+
+                const binaryOperators = ["+", "-", "×", "÷"];
+
+                if (binaryOperators.includes(lastChar)) {
+                    result.value = result.value.slice(0, -1);
+                }
+                const tokens = tokenize(result.value);
+                const rpn = toRPN(tokens);
+                const answer = evaluateRPN(rpn);
+
+                result.value = answer;
                 justCalculated = true;
             } catch {
                 result.value = "Error";
@@ -81,3 +68,80 @@ buttons.forEach(button => {
         }
     });
 });
+
+function tokenize(expression) {
+    return expression.match(/\d+(\.\d+)?|[+\-×÷%]/g);
+}
+
+function precedence(operator) {
+    if (operator === "+" || operator === "-") return 1;
+    if (operator === "×" || operator === "÷") return 2;
+    if (operator === "%") return 3;
+    return 0;
+}
+
+function toRPN(tokens) {
+    const output = [];
+    const operators = [];
+
+    tokens.forEach(token => {
+        if (!isNaN(token)) {
+            output.push(token);
+        } else {
+            while (
+                operators.length &&
+                precedence(operators[operators.length - 1]) >= precedence(token)
+            ) {
+                output.push(operators.pop());
+            }
+            operators.push(token);
+        }
+    });
+
+    while (operators.length) {
+        output.push(operators.pop());
+    }
+
+    return output;
+}
+
+function evaluateRPN(rpn) {
+    const stack = [];
+
+    rpn.forEach(token => {
+        if (!isNaN(token)) {
+            stack.push(parseFloat(token));
+            return;
+        }
+
+        if (token === "%") {
+            if (stack.length < 1) throw new Error("Invalid expression");
+            const value = stack.pop();
+            stack.push(value * 0.01);
+            return;
+        }
+
+        if (stack.length < 2) throw new Error("Invalid expression");
+
+        const b = stack.pop();
+        const a = stack.pop();
+
+        switch (token) {
+            case "+":
+                stack.push(a + b);
+                break;
+            case "-":
+                stack.push(a - b);
+                break;
+            case "×":
+                stack.push(a * b);
+                break;
+            case "÷":
+                if (b === 0) throw new Error("Divide by zero");
+                stack.push(a / b);
+                break;
+        }
+    });
+
+    return stack[0];
+}
